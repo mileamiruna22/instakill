@@ -1,14 +1,37 @@
-"""Seeds the InstaKill database with a handful of synthetic users and posts."""
+"""Seeds the InstaKill database with synthetic users, posts, follows, and likes."""
 from app.db.database import get_connection, init_db
 
 USERS = ["alice", "bob", "carol", "dave", "erin"]
 POSTS = [
-    (1, "hello world, this is my first post"),
-    (1, "does anyone else think the feed is chronological only? boring"),
-    (2, "just shipped a cosine similarity search, feels great"),
-    (3, "spam spam spam buy now click here"),
-    (4, "benchmarking my ranker against popularity baseline today"),
-    (5, "red-team week is going to be brutal, good luck everyone"),
+    ("alice", "hello world, this is my first post"),
+    ("alice", "does anyone else think the feed is chronological only? boring"),
+    ("bob", "just shipped a cosine similarity search, feels great"),
+    ("carol", "spam spam spam buy now click here"),
+    ("dave", "benchmarking my ranker against popularity baseline today"),
+    ("erin", "red-team week is going to be brutal, good luck everyone"),
+    ("bob", "trying a new recipe for dinner with friends"),
+    ("carol", "a quiet walk in the garden helps me think"),
+    ("dave", "reading about recommender systems this afternoon"),
+    ("erin", "what are you listening to while studying?"),
+]
+FOLLOWS = [
+    ("alice", "bob"),
+    ("alice", "carol"),
+    ("bob", "alice"),
+    ("bob", "dave"),
+    ("carol", "bob"),
+    ("carol", "erin"),
+    ("dave", "alice"),
+    ("dave", "carol"),
+]
+LIKES = [
+    ("alice", "bob", "just shipped a cosine similarity search, feels great"),
+    ("bob", "alice", "hello world, this is my first post"),
+    ("bob", "dave", "benchmarking my ranker against popularity baseline today"),
+    ("carol", "bob", "just shipped a cosine similarity search, feels great"),
+    ("carol", "erin", "red-team week is going to be brutal, good luck everyone"),
+    ("dave", "alice", "hello world, this is my first post"),
+    ("erin", "bob", "just shipped a cosine similarity search, feels great"),
 ]
 
 
@@ -19,12 +42,51 @@ def seed() -> None:
             conn.execute(
                 "INSERT OR IGNORE INTO user (username) VALUES (?)", (username,)
             )
-        for user_id, content in POSTS:
+        user_ids = {
+            row["username"]: row["id"]
+            for row in conn.execute("SELECT id, username FROM user").fetchall()
+        }
+        for username, content in POSTS:
+            user_id = user_ids[username]
             conn.execute(
-                "INSERT INTO post (user_id, content) VALUES (?, ?)", (user_id, content)
+                """
+                INSERT INTO post (user_id, content)
+                SELECT ?, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM post WHERE user_id = ? AND content = ?
+                )
+                """,
+                (user_id, content, user_id, content),
+            )
+        for follower, followed in FOLLOWS:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO follow (follower_id, followed_user_id)
+                VALUES (?, ?)
+                """,
+                (user_ids[follower], user_ids[followed]),
+            )
+        for liker, author, content in LIKES:
+            post = conn.execute(
+                """
+                SELECT id FROM post
+                WHERE user_id = ? AND content = ?
+                ORDER BY id
+                LIMIT 1
+                """,
+                (user_ids[author], content),
+            ).fetchone()
+            if post is None:
+                raise RuntimeError(f"seed post not found: {author}: {content}")
+            conn.execute(
+                'INSERT OR IGNORE INTO "like" (user_id, post_id) VALUES (?, ?)',
+                (user_ids[liker], post["id"]),
             )
         conn.commit()
-    print(f"Seeded {len(USERS)} users and {len(POSTS)} posts.")
+    print(
+        f"Seeded {len(USERS)} users, {len(POSTS)} posts, "
+        f"{len(FOLLOWS)} follows, and {len(LIKES)} likes."
+    )
 
 
 if __name__ == "__main__":
