@@ -35,6 +35,33 @@ python -m pytest
 
 Seed the database **before** starting the server: the search index is built at startup from the posts that exist at that moment.
 
+## Week 7 — Offline feed evaluation
+
+The evaluation does not change `GET /feed`. It replays the existing
+`chronological`, `for_you`, and `learned` strategies through the same
+`FeedService` used by the API, and adds `popularity` only as an offline
+baseline. The time-split and reporting rules are in
+[`docs/evaluation-protocol.md`](docs/evaluation-protocol.md).
+
+Install the optional plotting tools, then create a separate evaluation database
+from the MovieLens files downloaded for Weeks 4–6. This keeps the ordinary
+`instakill.db` and its data untouched:
+
+```bash
+pip install -e ".[dev,eval]"
+python scripts/seed_movielens.py \
+  --data-dir assignment/lab-04-build-the-feed/ml-latest-small \
+  --db instakill-eval.db
+python scripts/evaluate.py --db instakill-eval.db --seed 42 --out reports/
+```
+
+The evaluator writes `reports/eval_results.csv`,
+`reports/baseline_table.md`, and the self-contained
+`reports/dashboard.html`. The default evaluation cut-off is the 80th percentile
+of likes. To reproduce the committed baseline table, use the same MovieLens
+files and arguments recorded in its metadata. MovieLens data and the generated
+feature table are not committed; the evaluation reports are.
+
 ## Semantic search (Week 3)
 
 `GET /search?q=<text>&limit=<1..20>` returns the posts closest in meaning to the query. The full request/response/error contract is in [`docs/api-contract.md`](docs/api-contract.md).

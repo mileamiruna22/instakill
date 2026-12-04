@@ -1,4 +1,8 @@
 instakill.db
+instakill-eval.db
+/assignment/lab-04-build-the-feed/ml-latest-small/
+/assignment/lab-06-data-cleaning/dirty-data-pipeline/
+/assignment/lab-06-data-cleaning/feature_table.parquet
 __pycache__/
 *.pyc
 .pytest_cache/

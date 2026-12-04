@@ -27,3 +27,17 @@ The neural-network lab is in
 backpropagation task, tune the network on validation data, run the held-out
 test, and keep the exported `like_model.npz`. Do not commit the MovieLens
 dataset.
+
+## Week 6 — Dirty data pipeline
+
+Run [`lab-06-data-cleaning/week06.ipynb`](lab-06-data-cleaning/week06.ipynb)
+from top to bottom using the MovieLens `latest-small` files. Keep
+`feature_table.parquet` for Week 7; it is not a submission and should not be
+committed. Week 6 does not require InstaKill changes.
+
+## Week 7 — Failure Atlas
+
+The run-only model audit is in
+[`lab-07-failure-atlas/`](lab-07-failure-atlas/). Provide the Week 5
+`like_model.npz` and Week 6 `feature_table.parquet`, then run the notebook.
+Keep MovieLens and the feature table out of Git.
