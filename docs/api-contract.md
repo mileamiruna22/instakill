@@ -4,6 +4,7 @@
 |-----------------|-----------------------------|
 | `GET /health`   | Implemented                 |
 | `GET /search`   | **Implemented** (Week 3)    |
+| `GET /feed`     | **Implemented** (Week 4)    |
 | `POST /posts`   | Planned — written contract only, not implemented yet |
 
 ## Error envelope
@@ -91,6 +92,96 @@ GET /search?q=cheap%20dinner&limit=99
 
 422 Unprocessable Entity
 {"error": {"code": "limit_out_of_range", "message": "limit must be between 1 and 20", "field": "limit"}}
+```
+
+## `GET /feed` — personalized or chronological feed
+
+Returns up to `limit` eligible posts for an existing user. `for_you` ranks them
+with freshness, affinity, and popularity signals; `chronological` returns
+newest posts first as a baseline.
+
+### Request
+
+```http
+GET /feed?user_id=1&limit=10&strategy=for_you
+```
+
+| Query parameter | Type    | Required | Default       | Rules |
+|-----------------|---------|----------|---------------|-------|
+| `user_id`       | integer | yes      | —             | Must identify an existing user. |
+| `limit`         | integer | no       | `20`          | Whole number from 1 to 50, inclusive. |
+| `strategy`      | string  | no       | `for_you`     | `for_you` or `chronological`. |
+
+### Successful response — `200 OK`
+
+```json
+{
+  "user_id": 1,
+  "strategy": "for_you",
+  "posts": [
+    {
+      "post_id": 3,
+      "user_id": 2,
+      "content": "just shipped a cosine similarity search, feels great",
+      "created_at": "2026-12-01T10:00:00",
+      "score": 0.84
+    }
+  ]
+}
+```
+
+Each post contains `post_id`, the author's `user_id`, `content`, and
+`created_at`. `for_you` posts also include a numeric `score` between 0 and 1.
+Chronological posts omit `score`.
+
+**Candidates:** posts created no later than the request time, authored by
+someone other than the requesting user, and not already liked by that user.
+When the user follows at least one account, only posts from followed authors
+are candidates. A user who follows nobody gets a cold-start feed from all
+other users' eligible posts. If a user follows accounts but none has an
+eligible post, the result is empty rather than falling back to unrelated
+authors.
+
+**Signals and default score:**
+
+```text
+freshness  = 0.5 ** (age_in_days / 7)
+affinity   = reader's prior likes of the author / largest such count among candidates
+popularity = post's prior like count / largest candidate post like count
+score      = 0.30 * freshness + 0.50 * affinity + 0.20 * popularity
+```
+
+Only likes created before the request time contribute to affinity or
+popularity. Each normalized signal is in `[0, 1]`. Results are ordered by
+score descending; equal scores use ascending `post_id`. Chronological results
+are ordered by `created_at` descending, then `post_id` ascending.
+
+### Error responses
+
+Errors use the shared [error envelope](#error-envelope).
+
+| HTTP status | `code`               | `field`    | When |
+|-------------|----------------------|------------|------|
+| 422         | `invalid_request`    | `user_id`  | `user_id` is missing or is not an integer. |
+| 422         | `invalid_request`    | `limit`    | `limit` is not an integer. |
+| 422         | `limit_out_of_range` | `limit`    | `limit` is outside 1..50. |
+| 422         | `invalid_strategy`   | `strategy` | Strategy is not `for_you` or `chronological`. |
+| 404         | `user_not_found`     | `user_id`  | No user exists with the given id. |
+
+Examples:
+
+```http
+GET /feed?user_id=1&limit=0
+
+422 Unprocessable Entity
+{"error": {"code": "limit_out_of_range", "message": "limit must be between 1 and 50", "field": "limit"}}
+```
+
+```http
+GET /feed?user_id=999
+
+404 Not Found
+{"error": {"code": "user_not_found", "message": "user 999 does not exist", "field": "user_id"}}
 ```
 
 ## `POST /posts` — submit a new post (planned)
