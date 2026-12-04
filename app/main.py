@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.adapters.encoder import SentenceTransformerEncoder
+from app.adapters.like_model import NumpyLikeModel
 from app.api.errors import register_error_handlers
 from app.api.feed import router as feed_router
 from app.api.search import router as search_router
@@ -21,7 +22,10 @@ async def lifespan(app: FastAPI):
     search_service = SearchService(SqlitePostRepository(), SentenceTransformerEncoder())
     search_service.build_index()
     app.state.search_service = search_service
-    app.state.feed_service = FeedService(SqliteFeedRepository())
+    app.state.feed_service = FeedService(
+        SqliteFeedRepository(),
+        learned_model=NumpyLikeModel.load(),
+    )
     yield
 
 

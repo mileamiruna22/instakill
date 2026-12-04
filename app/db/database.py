@@ -33,12 +33,20 @@ CREATE TABLE IF NOT EXISTS "like" (
     PRIMARY KEY (user_id, post_id)
 );
 
+CREATE TABLE IF NOT EXISTS post_topic (
+    post_id INTEGER NOT NULL REFERENCES post(id),
+    topic TEXT NOT NULL CHECK (length(trim(topic)) > 0),
+    PRIMARY KEY (post_id, topic)
+);
+
 CREATE INDEX IF NOT EXISTS idx_follow_follower
     ON follow (follower_id, followed_user_id);
 CREATE INDEX IF NOT EXISTS idx_like_post_created
     ON "like" (post_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_like_user_created
     ON "like" (user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_post_topic_topic
+    ON post_topic (topic, post_id);
 """
 
 

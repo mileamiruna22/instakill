@@ -3,15 +3,19 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import Protocol
 
+import numpy as np
+from numpy.typing import NDArray
+
 from app.domain.feed import FeedContext, FeedItem, FeedSignals
 from app.domain.models import Post
+from app.retrieval.learned_feed import build_learned_features, rank_scored_posts
 from app.retrieval.feed_ranking import chronological_top_k, rank_feed
 
 MIN_LIMIT = 1
 MAX_LIMIT = 50
 DEFAULT_LIMIT = 20
 DEFAULT_STRATEGY = "for_you"
-STRATEGIES = frozenset({"for_you", "chronological"})
+STRATEGIES = frozenset({"for_you", "chronological", "learned"})
 DEFAULT_WEIGHTS: Mapping[str, float] = {
     "freshness": 0.30,
     "affinity": 0.50,
@@ -45,7 +49,22 @@ class FeedUnavailableError(FeedError):
 
 
 class FeedRepository(Protocol):
-    def get_feed_context(self, user_id: int, now: datetime) -> FeedContext | None: ...
+    def get_feed_context(
+        self,
+        user_id: int,
+        now: datetime,
+        include_learned_features: bool = False,
+        popularity_days: int = 365,
+    ) -> FeedContext | None: ...
+
+
+class LearnedFeedModel(Protocol):
+    half_life_days: float
+    popularity_days: int
+    activity_cap: int
+    age_cap_days: int
+
+    def predict(self, features: NDArray[np.float64]) -> NDArray[np.float64]: ...
 
 
 class FeedService:
@@ -53,9 +72,11 @@ class FeedService:
         self,
         repository: FeedRepository,
         clock: Callable[[], datetime] | None = None,
+        learned_model: LearnedFeedModel | None = None,
     ) -> None:
         self._repository = repository
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._learned_model = learned_model
 
     def get_feed(
         self,
@@ -70,12 +91,24 @@ class FeedService:
             )
         if strategy not in STRATEGIES:
             raise InvalidFeedStrategyError(
-                "strategy must be 'for_you' or 'chronological'",
+                "strategy must be 'for_you', 'chronological', or 'learned'",
                 field="strategy",
             )
 
+        model = None
         now = self._clock()
-        context = self._repository.get_feed_context(user_id, now)
+        if strategy == "learned":
+            model = self._learned_model
+            if model is None:
+                raise FeedUnavailableError("learned feed model is not available")
+            context = self._repository.get_feed_context(
+                user_id,
+                now,
+                include_learned_features=True,
+                popularity_days=model.popularity_days,
+            )
+        else:
+            context = self._repository.get_feed_context(user_id, now)
         if context is None:
             raise FeedUserNotFoundError(
                 f"user {user_id} does not exist",
@@ -94,6 +127,21 @@ class FeedService:
                 )
                 for post in posts
             ]
+
+        if model is not None:
+            features = build_learned_features(
+                context,
+                user_id,
+                now,
+                half_life_days=model.half_life_days,
+                activity_cap=model.activity_cap,
+                age_cap_days=model.age_cap_days,
+            )
+            return rank_scored_posts(
+                candidates=context.posts,
+                scores=model.predict(features),
+                limit=limit,
+            )
 
         candidates = context.posts
         max_author_likes = max(

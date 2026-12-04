@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+from app.adapters.like_model import NumpyLikeModel
 from app.api.feed import get_feed_service
 from app.db import database
 from app.db.feed_repository import SqliteFeedRepository
@@ -35,6 +36,7 @@ def client(tmp_path, monkeypatch):
     service = FeedService(
         SqliteFeedRepository(),
         clock=lambda: NOW,
+        learned_model=NumpyLikeModel.load(),
     )
     app.dependency_overrides[get_feed_service] = lambda: service
     try:
@@ -70,6 +72,53 @@ def test_chronological_strategy_orders_newest_first_and_omits_score(client):
     assert body["strategy"] == "chronological"
     assert [item["post_id"] for item in body["posts"]] == [8]
     assert "score" not in body["posts"][0]
+
+
+def test_learned_strategy_uses_seeded_topics_and_returns_ordered_probabilities(client):
+    response = client.get(
+        "/feed",
+        params={"user_id": 1, "strategy": "learned", "limit": 10},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["strategy"] == "learned"
+    assert {item["post_id"] for item in body["posts"]} == {7, 8, 4}
+    assert all(
+        isinstance(item["score"], (int, float)) and 0.0 <= item["score"] <= 1.0
+        for item in body["posts"]
+    )
+    assert body["posts"] == sorted(
+        body["posts"],
+        key=lambda item: (-item["score"], item["post_id"]),
+    )
+
+
+def test_learned_strategy_reports_unavailable_model_instead_of_falling_back(client):
+    service = FeedService(SqliteFeedRepository(), clock=lambda: NOW)
+    app.dependency_overrides[get_feed_service] = lambda: service
+
+    response = client.get(
+        "/feed",
+        params={"user_id": 1, "strategy": "learned"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "feed_unavailable"
+
+
+def test_repository_builds_user_and_candidate_topic_features(client):
+    context = SqliteFeedRepository().get_feed_context(
+        user_id=1,
+        now=NOW,
+        include_learned_features=True,
+        popularity_days=365,
+    )
+
+    assert context is not None
+    assert context.user_like_count == 1
+    assert context.user_topic_counts == {"ai": 1, "search": 1, "software": 1}
+    assert set(context.post_topics[7]) == {"food", "cooking", "social"}
 
 
 @pytest.mark.parametrize(

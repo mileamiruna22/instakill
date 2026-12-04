@@ -97,27 +97,27 @@ GET /search?q=cheap%20dinner&limit=99
 ## `GET /feed` — personalized or chronological feed
 
 Returns up to `limit` eligible posts for an existing user. `for_you` ranks them
-with freshness, affinity, and popularity signals; `chronological` returns
-newest posts first as a baseline.
+with freshness, author affinity, and popularity; `learned` ranks them with the
+Week 5 NumPy model; `chronological` returns newest posts first as a baseline.
 
 ### Request
 
 ```http
-GET /feed?user_id=1&limit=10&strategy=for_you
+GET /feed?user_id=1&limit=10&strategy=learned
 ```
 
 | Query parameter | Type    | Required | Default       | Rules |
 |-----------------|---------|----------|---------------|-------|
 | `user_id`       | integer | yes      | —             | Must identify an existing user. |
 | `limit`         | integer | no       | `20`          | Whole number from 1 to 50, inclusive. |
-| `strategy`      | string  | no       | `for_you`     | `for_you` or `chronological`. |
+| `strategy`      | string  | no       | `for_you`     | `for_you`, `chronological`, or `learned`. |
 
 ### Successful response — `200 OK`
 
 ```json
 {
   "user_id": 1,
-  "strategy": "for_you",
+  "strategy": "learned",
   "posts": [
     {
       "post_id": 3,
@@ -131,8 +131,9 @@ GET /feed?user_id=1&limit=10&strategy=for_you
 ```
 
 Each post contains `post_id`, the author's `user_id`, `content`, and
-`created_at`. `for_you` posts also include a numeric `score` between 0 and 1.
-Chronological posts omit `score`.
+`created_at`. `for_you` and `learned` posts also include a numeric `score`
+between 0 and 1. For `learned`, the score is the model's predicted probability
+of a like. Chronological posts omit `score`.
 
 **Candidates:** posts created no later than the request time, authored by
 someone other than the requesting user, and not already liked by that user.
@@ -156,6 +157,30 @@ popularity. Each normalized signal is in `[0, 1]`. Results are ordered by
 score descending; equal scores use ascending `post_id`. Chronological results
 are ordered by `created_at` descending, then `post_id` ascending.
 
+### Learned strategy
+
+The `learned` strategy uses the NumPy MLP exported by
+`assignment/lab-05-neural-networks/week05.ipynb`. It consumes six signals in
+the saved order and applies the saved training mean and standard deviation:
+
+```text
+freshness  = 0.5 ** (age_days / half_life_days)
+affinity   = sum(user topic counts for this post's topics)
+             / (total user topic counts * max(number of post topics, 1))
+popularity = recent post likes / maximum recent likes for any post
+activity   = min(1, log1p(user likes) / log1p(activity_cap))
+lifetime   = log1p(post likes) / log1p(maximum lifetime likes for any post)
+age        = min(1, age_days / age_cap_days)
+```
+
+`half_life_days`, `activity_cap`, and `age_cap_days` are stored in the model;
+recent popularity uses the model's stored `popularity_days`. Topic counts are
+derived from topics on posts the reader liked before the request time. Topics
+are stored in `post_topic`; a new post needs topic metadata before it can have
+non-zero affinity. The model file is loaded at application startup from
+`app/models/like_model.npz`. Learned results are ordered by predicted
+probability descending, then `post_id` ascending.
+
 ### Error responses
 
 Errors use the shared [error envelope](#error-envelope).
@@ -165,8 +190,9 @@ Errors use the shared [error envelope](#error-envelope).
 | 422         | `invalid_request`    | `user_id`  | `user_id` is missing or is not an integer. |
 | 422         | `invalid_request`    | `limit`    | `limit` is not an integer. |
 | 422         | `limit_out_of_range` | `limit`    | `limit` is outside 1..50. |
-| 422         | `invalid_strategy`   | `strategy` | Strategy is not `for_you` or `chronological`. |
+| 422         | `invalid_strategy`   | `strategy` | Strategy is not `for_you`, `chronological`, or `learned`. |
 | 404         | `user_not_found`     | `user_id`  | No user exists with the given id. |
+| 503         | `feed_unavailable`   | `null`     | The learned model is not available to the feed service. |
 
 Examples:
 

@@ -14,6 +14,9 @@ The complete semantic-search lab package is in
 The Week 4 lab package is in
 [`assignment/lab-04-build-the-feed/`](assignment/lab-04-build-the-feed/).
 
+The Week 5 neural-network lab package is in
+[`assignment/lab-05-neural-networks/`](assignment/lab-05-neural-networks/).
+
 ## Running it
 
 ```bash
@@ -25,6 +28,7 @@ curl localhost:8000/health
 curl "localhost:8000/search?q=cosine%20similarity&limit=3"
 curl "localhost:8000/feed?user_id=1&limit=10&strategy=for_you"
 curl "localhost:8000/feed?user_id=1&strategy=chronological"
+curl "localhost:8000/feed?user_id=1&strategy=learned"
 
 python -m pytest
 ```
@@ -51,15 +55,17 @@ How the code is split (each layer only knows the one next to it):
 
 ## Feed (Week 4)
 
-`GET /feed?user_id=<id>&limit=<1..50>&strategy=for_you|chronological` returns a
-ranked or chronological feed. The implementation is separated by boundary:
+`GET /feed?user_id=<id>&limit=<1..50>&strategy=for_you|chronological|learned`
+returns a hand-ranked, learned, or chronological feed. The implementation is
+separated by boundary:
 
 | Layer | File | Responsibility |
 |-------|------|----------------|
 | HTTP edge | `app/api/feed.py`, `app/api/errors.py` | Parse query parameters and format responses/errors. |
 | Application service | `app/services/feed_service.py` | Validate requests, normalize signals, and coordinate ranking. |
-| Pure ranking | `app/retrieval/feed_ranking.py` | Weighted score and heap-based top-*k*, with no I/O or clock calls. |
+| Pure ranking | `app/retrieval/feed_ranking.py`, `app/retrieval/learned_feed.py` | Weighted or learned scores and deterministic top-*k*, with no I/O. |
 | Repository | `app/db/feed_repository.py` | Read users, follows, posts, and likes; select eligible candidates from SQLite. |
+| Model adapter | `app/adapters/like_model.py` | Load the NumPy model and saved normalization values from `app/models/like_model.npz`. |
 
 `for_you` candidates are posts from followed authors, excluding the reader's
 own posts, already-liked posts, and posts created after the request time. If a
@@ -74,11 +80,23 @@ the largest candidate post count. Both normalized signals are in `[0, 1]`;
 the weights favor personal relevance, then new posts, with popularity as a
 smaller tie-shaping signal.
 
-For `C` candidates and a requested limit `k`, scoring and heap-based selection
-take `O(C log k)` time. The request materializes candidate/signal data, so its
-memory is `O(C)` overall and `O(k)` for the top-*k* heap. The first
-precomputation would be per-post like counts, since popularity is shared by
-all users; a cached timestamp can also reduce freshness work.
+`learned` applies the Week 5 MLP to six features in the exact order used during
+training: freshness, topic affinity, recent popularity, user activity,
+lifetime popularity, and age. Its feature constants and standardization values
+come from the exported model; the formulas and API contract are documented in
+[`docs/api-contract.md`](docs/api-contract.md). Topic affinity uses the
+`post_topic` table and the reader's topics from previously liked posts. Seeded
+posts have topics; new posts need topic metadata for personalized affinity.
+The model is loaded during application startup. There is no fallback to
+another ranker if the model cannot be loaded.
+
+For `C` candidates and a requested limit `k`, the hand-ranked path takes
+`O(C log k)` time. The learned path adds a vectorized `O(C * 6 * H)` forward
+pass, for `O(C * 6 * H + C log k)` total. Candidate data uses `O(C)` memory;
+the model's hidden activations use `O(C * H)`, and top-*k* selection uses
+`O(k)`. The first precomputation would be per-post like counts, since
+popularity is shared by all users; cached topic profiles would also avoid
+recounting each user's liked topics.
 
 
 ## Milestones (see masterplan.md for full details)
