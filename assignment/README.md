@@ -19,3 +19,11 @@ MovieLens data.
 
 The InstaKill `GET /feed` implementation and API contract are in the project
 README and `docs/api-contract.md`.
+
+## Week 5 — Learn the scorer
+
+The neural-network lab is in
+[`lab-05-neural-networks/`](lab-05-neural-networks/). Complete the NumPy
+backpropagation task, tune the network on validation data, run the held-out
+test, and keep the exported `like_model.npz`. Do not commit the MovieLens
+dataset.

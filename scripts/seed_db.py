@@ -14,6 +14,42 @@ POSTS = [
     ("dave", "reading about recommender systems this afternoon"),
     ("erin", "what are you listening to while studying?"),
 ]
+POST_TOPICS = [
+    ("alice", "hello world, this is my first post", ("introduction", "social")),
+    (
+        "alice",
+        "does anyone else think the feed is chronological only? boring",
+        ("recommendation", "technology", "social"),
+    ),
+    (
+        "bob",
+        "just shipped a cosine similarity search, feels great",
+        ("ai", "search", "software"),
+    ),
+    ("carol", "spam spam spam buy now click here", ("advertising", "spam")),
+    (
+        "dave",
+        "benchmarking my ranker against popularity baseline today",
+        ("ai", "recommendation", "software"),
+    ),
+    (
+        "erin",
+        "red-team week is going to be brutal, good luck everyone",
+        ("security", "software", "study"),
+    ),
+    (
+        "bob",
+        "trying a new recipe for dinner with friends",
+        ("food", "cooking", "social"),
+    ),
+    ("carol", "a quiet walk in the garden helps me think", ("nature", "wellbeing")),
+    (
+        "dave",
+        "reading about recommender systems this afternoon",
+        ("ai", "recommendation", "software"),
+    ),
+    ("erin", "what are you listening to while studying?", ("music", "study")),
+]
 FOLLOWS = [
     ("alice", "bob"),
     ("alice", "carol"),
@@ -58,6 +94,22 @@ def seed() -> None:
                 """,
                 (user_id, content, user_id, content),
             )
+        for username, content, topics in POST_TOPICS:
+            post = conn.execute(
+                """
+                SELECT id FROM post
+                WHERE user_id = ? AND content = ?
+                ORDER BY id
+                LIMIT 1
+                """,
+                (user_ids[username], content),
+            ).fetchone()
+            if post is None:
+                raise RuntimeError(f"seed post not found: {username}: {content}")
+            conn.executemany(
+                "INSERT OR IGNORE INTO post_topic (post_id, topic) VALUES (?, ?)",
+                [(post["id"], topic) for topic in topics],
+            )
         for follower, followed in FOLLOWS:
             conn.execute(
                 """
@@ -85,7 +137,8 @@ def seed() -> None:
         conn.commit()
     print(
         f"Seeded {len(USERS)} users, {len(POSTS)} posts, "
-        f"{len(FOLLOWS)} follows, and {len(LIKES)} likes."
+        f"{len(FOLLOWS)} follows, {len(LIKES)} likes, "
+        f"and topics for {len(POST_TOPICS)} posts."
     )
 
 
