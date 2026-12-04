@@ -12,6 +12,11 @@ What the instructor provides (this starter):
 
 What it does **not** provide: the feed, ranking, ML models, search. Those are the team's work, in the following weeks.
 
+## Week 3 lab
+
+The complete semantic-search lab package is in
+[`assignment/lab-03-semantic-search/`](assignment/lab-03-semantic-search/).
+
 ## Running it
 
 ```bash
