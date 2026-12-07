@@ -4,6 +4,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.services.feed_service import FeedError
+from app.services.funnyfy_service import FunnyfyError
+from app.services.post_service import PostServiceError
 from app.services.search_service import SearchError
 
 STATUS_BY_CODE = {
@@ -16,6 +18,12 @@ FEED_STATUS_BY_CODE = {
     "invalid_strategy": 422,
     "user_not_found": 404,
     "feed_unavailable": 503,
+}
+POST_STATUS_BY_CODE = {
+    "content_empty": 422,
+    "content_too_long": 422,
+    "author_not_found": 404,
+    "post_not_found": 404,
 }
 
 
@@ -33,6 +41,25 @@ def register_error_handlers(app: FastAPI) -> None:
     async def handle_feed_error(request: Request, exc: FeedError) -> JSONResponse:
         status = FEED_STATUS_BY_CODE.get(exc.code, 400)
         return JSONResponse(status_code=status, content=_envelope(exc.code, exc.message, exc.field))
+
+    @app.exception_handler(PostServiceError)
+    async def handle_post_error(
+        request: Request, exc: PostServiceError
+    ) -> JSONResponse:
+        status = POST_STATUS_BY_CODE.get(exc.code, 400)
+        return JSONResponse(
+            status_code=status,
+            content=_envelope(exc.code, exc.message, exc.field),
+        )
+
+    @app.exception_handler(FunnyfyError)
+    async def handle_funnyfy_error(
+        request: Request, exc: FunnyfyError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_envelope(exc.code, exc.message, None),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

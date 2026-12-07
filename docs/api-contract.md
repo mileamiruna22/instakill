@@ -5,7 +5,10 @@
 | `GET /health`   | Implemented                 |
 | `GET /search`   | **Implemented** (Week 3)    |
 | `GET /feed`     | **Implemented** (Week 4)    |
-| `POST /posts`   | Planned — written contract only, not implemented yet |
+| `POST /posts`   | **Implemented** (Week 9)    |
+| `PATCH /posts/{id}` | **Implemented** (Week 9) |
+| `POST /funnyfy` | **Implemented** (Week 9)    |
+| `POST /moderation/check` | **Implemented** (Week 9) |
 
 ## Error envelope
 
@@ -210,13 +213,10 @@ GET /feed?user_id=999
 {"error": {"code": "user_not_found", "message": "user 999 does not exist", "field": "user_id"}}
 ```
 
-## `POST /posts` — submit a new post (planned)
+## `POST /posts` — create a post
 
-> **Written contract only.** This endpoint is not implemented yet.
-
-Creates a post on behalf of an existing user. (Implemented in a later week; the
-validation rules below are already encoded in `PostService.prepare_post` in
-`app/services/post_service.py`.)
+Creates a post on behalf of an existing user. Spam is flagged, never rejected;
+when moderation is disabled or fails, the post is still stored as unchecked.
 
 ### Request
 
@@ -243,12 +243,13 @@ There is no authentication in this version, so the author is named explicitly in
   "id": 7,
   "user_id": 1,
   "content": "hello world, this is my first post",
-  "created_at": "2026-10-19T09:30:00Z"
+  "created_at": "2026-10-19T09:30:00Z",
+  "spam_status": "ok"
 }
 ```
 
-The body has the same shape as the `Post` model in `app/domain/models.py`.
 `content` is the stripped content that was stored, which may differ from the request.
+`spam_status` is one of `ok`, `spam`, or `unchecked`.
 
 ### Error responses
 
@@ -273,6 +274,95 @@ Errors use the [error envelope](#error-envelope) defined at the top of this docu
 
 Evaluation order: request shape, then `content` rules, then author lookup. Only the first problem is reported.
 
+## `PATCH /posts/{id}` — update post content
+
+Updates the content of an existing post and rechecks the new content with the
+configured spam filter. The post remains stored if it is flagged or moderation
+fails. This request does not change the author.
+
+```http
+PATCH /posts/7
+Content-Type: application/json
+```
+
+```json
+{"content": "updated post text"}
+```
+
+The `200 OK` response is the updated post using the same shape as `POST /posts`,
+including its new `spam_status`. Content validation errors match `POST /posts`;
+`404 post_not_found` is returned when the id does not exist.
+
+| HTTP status | `code`             | `field`    | When |
+|-------------|--------------------|------------|------|
+| 422         | `invalid_request`  | field name | Path id or body is invalid. |
+| 422         | `content_empty`    | `content`  | Content is empty or only whitespace. |
+| 422         | `content_too_long` | `content`  | Content exceeds 280 characters after stripping. |
+| 404         | `post_not_found`   | `post_id`  | The post does not exist. |
+
+## `POST /funnyfy` — suggest a humorous rewrite
+
+Sends a 1–500 character `text` to the configured local model. The model must
+call the `propose_rewrite` tool, whose argument schema is generated from a
+Pydantic model. The endpoint returns a suggestion only; it does not save or
+publish it.
+
+```json
+{"text": "My code has bugs."}
+```
+
+```json
+{
+  "original": "My code has bugs.",
+  "rewritten": "My code has trust issues.",
+  "style": "pun",
+  "model": "google/gemma-4-e2b"
+}
+```
+
+`style` is `pun`, `sarcasm`, or `absurd`; `rewritten` is 1–500 characters.
+Empty or whitespace-only text and invalid request shapes return
+`422 invalid_request`. A server timeout or unreachable local LLM returns
+`503 llm_unavailable`. If no valid tool call is returned after one retry, the
+endpoint returns `502 invalid_tool_call`. Error responses use the standard
+error envelope and never contain a stack trace.
+
+## `POST /moderation/check` — compare spam filters
+
+Runs both the specialist classifier and the structured-output LLM filter on
+the submitted 1–500 character text. Empty and whitespace-only text are
+rejected with `422 invalid_request`. This endpoint saves nothing. Each result
+includes `is_spam` (or `null` if that filter failed) and `latency_ms`; the
+specialist may include `confidence`, and the LLM result includes `category` and
+`reason`. The failed filter has `error: "filter_unavailable"` while the other
+result is still returned.
+
+```json
+{"text": "Buy followers now"}
+```
+
+```json
+{
+  "classifier": {
+    "verdict": {"is_spam": true, "confidence": 0.98},
+    "latency_ms": 37.2,
+    "error": null
+  },
+  "llm": {
+    "verdict": {
+      "is_spam": true,
+      "category": "promotion",
+      "reason": "It advertises a paid service."
+    },
+    "latency_ms": 1820.5,
+    "error": null
+  }
+}
+```
+
+Both endpoints use the environment configuration documented in the
+[project README](../README.md#week-9--local-rewrites-and-spam-moderation).
+
 ### Out of scope for this contract
 
-Listing or reading posts, editing, deleting, feeds and ranking.
+Listing or deleting posts, user authentication, feeds and ranking.

@@ -19,6 +19,10 @@ def test_seed_is_idempotent_and_creates_follows_likes_and_topics(
             table: conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
             for table in ("user", "post", "follow", "like", "post_topic")
         }
+        spam_statuses = {
+            row[0]
+            for row in conn.execute("SELECT DISTINCT spam_status FROM post")
+        }
     finally:
         conn.close()
 
@@ -29,3 +33,4 @@ def test_seed_is_idempotent_and_creates_follows_likes_and_topics(
         "like": len(seed_db.LIKES),
         "post_topic": sum(len(topics) for _, _, topics in seed_db.POST_TOPICS),
     }
+    assert spam_statuses == {"unchecked"}

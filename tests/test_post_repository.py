@@ -29,6 +29,7 @@ def test_list_posts_returns_domain_posts_ordered_by_id(tmp_path):
     assert [p.id for p in posts] == [1, 2]
     assert [p.content for p in posts] == ["second", "first"]
     assert all(p.user_id == 1 and p.created_at is not None for p in posts)
+    assert all(p.spam_status == "unchecked" for p in posts)
 
 
 def test_list_posts_on_empty_table(tmp_path):

@@ -1,7 +1,10 @@
 """Domain schema: User and Post. Pydantic models mirroring the SQL DDL in app/db/database.py."""
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
+
+SpamStatus = Literal["ok", "spam", "unchecked"]
 
 
 class User(BaseModel):
@@ -15,3 +18,4 @@ class Post(BaseModel):
     user_id: int
     content: str
     created_at: datetime | None = None
+    spam_status: SpamStatus = "unchecked"

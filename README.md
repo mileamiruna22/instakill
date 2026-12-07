@@ -2,8 +2,9 @@
 
 Mini social-media platform. Mandatory backend: Python + FastAPI + SQLite (default) / PostgreSQL (allowed). See the full brief and grading rubric in `masterplan.md` (course root).
 
-The project currently includes `GET /health`, semantic `GET /search`, and the
-Week 4 `GET /feed`. The existing Pydantic `User` / `Post` models and
+The project includes `GET /health`, semantic `GET /search`, the Week 4
+`GET /feed`, and Week 9 post submission, humor suggestions, and spam
+moderation. The existing Pydantic `User` / `Post` models and
 service/repository boundaries are retained.
 
 ## Week 3 lab
@@ -61,6 +62,36 @@ The evaluator writes `reports/eval_results.csv`,
 of likes. To reproduce the committed baseline table, use the same MovieLens
 files and arguments recorded in its metadata. MovieLens data and the generated
 feature table are not committed; the evaluation reports are.
+
+## Week 9 — Local rewrites and spam moderation
+
+`POST /funnyfy` returns an unsaved rewrite suggestion using the `propose_rewrite`
+tool schema. `POST /posts` and `PATCH /posts/{id}` keep posts even when
+moderation flags them; the response includes `spam_status` (`ok`, `spam`, or
+`unchecked`). `POST /moderation/check` runs both the local specialist and LLM
+filters for comparison. The API never executes model-generated text or tools
+from a post, and the spam LLM receives the post only as data.
+
+Configuration is read from the environment:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LLM_URL` | `http://localhost:1234/v1/chat/completions` | OpenAI-compatible local chat-completions endpoint |
+| `LLM_MODEL` | `google/gemma-4-e2b` | Model identifier sent to the local server |
+| `LLM_TIMEOUT_SECONDS` | `30` | Request timeout for the local server |
+| `SPAM_FILTER` | `classifier` | Filter used for post create/edit: `classifier`, `llm`, or `off` |
+
+The specialist model is loaded lazily on the first classifier check, runs on
+CPU, and is never loaded by the database seeder. With `SPAM_FILTER=off`, posts
+are saved as `unchecked`. LLM errors also leave posts publishable as
+`unchecked`; `/funnyfy` reports server failures as `503` and invalid tool calls
+as `502`. Configure and start a local Ollama or LM Studio server before using
+the LLM-backed endpoints. The tests inject fake filters and do not need a model
+or network connection.
+
+See [`docs/moderation.md`](docs/moderation.md) for the filter choice, failure
+behavior, prompt-injection boundary, and benchmark status. Run the provided
+Week 9 lab notebook to measure filter quality and latency on its fixed posts.
 
 ## Semantic search (Week 3)
 

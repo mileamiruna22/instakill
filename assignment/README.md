@@ -41,3 +41,11 @@ The run-only model audit is in
 [`lab-07-failure-atlas/`](lab-07-failure-atlas/). Provide the Week 5
 `like_model.npz` and Week 6 `feature_table.parquet`, then run the notebook.
 Keep MovieLens and the feature table out of Git.
+
+## Week 9 — Two spam filters
+
+Run [`lab-09-two-spam-filters/week09.ipynb`](lab-09-two-spam-filters/week09.ipynb)
+to compare structured local-LLM output with the specialist classifier on the
+same labelled posts. The InstaKill implementation adds local `/funnyfy`
+suggestions, configurable spam flagging, and a side-effect-free comparison
+endpoint; model-backed inference is not required by the test suite.
