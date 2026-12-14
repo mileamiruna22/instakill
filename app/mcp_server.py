@@ -249,7 +249,8 @@ def _allowed_origins() -> list[str]:
 
 
 def main() -> None:
-    mcp_server.run_streamable_http_async(
+    mcp_server.run(
+        transport="streamable-http",
         host="0.0.0.0",
         port=8001,
         streamable_http_path="/mcp",
