@@ -1,8 +1,12 @@
 """SQLite bootstrap for InstaKill. Uses the stdlib sqlite3 module (see R11)."""
 import sqlite3
+import os
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent.parent / "instakill.db"
+db_override = os.getenv("INSTA_DB_PATH")
+if db_override:
+    DB_PATH = Path(db_override).resolve()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS user (
